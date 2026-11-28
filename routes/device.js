@@ -28,7 +28,8 @@ import { distanceMeters } from '../lib/geofence.js';
 import { notifyFamily } from '../lib/push.js';
 import PatientLocation from '../models/PatientLocation.js';
 import SafetySettings from '../models/SafetySettings.js';
-
+import QuizAnswer from '../models/QuizAnswer.js';
+import { buildQuiz, isCorrect, quizLength } from '../lib/quiz.js';
 
 const router = express.Router();
 
@@ -557,6 +558,46 @@ router.post('/route-home', requireDevice, async (req, res) => {
   } catch (err) { res.status(502).json({ error: err.message }); }
 });
 
+// ── Daily memory quiz ────────────────────────────────────────────────────────
+// ?status=1 returns only whether a quiz is available / done today (no photos), for the home screen
+router.get('/quiz', requireFaceSession, async (req, res) => {
+  try {
+    const pid = req.devicePatient._id;
+    const dateKey = localDateKey(new Date(), tzOf(req));
+    const memories = await Memory.find({ patient: pid }).lean();
+    const available = quizLength(memories.filter((m) => m.photoUrl).length) > 0;
+    const completedToday = (await QuizAnswer.countDocuments({ patient: pid, dateKey })) > 0;
+    if (req.query.status || completedToday || !available) {
+      return res.json({ available, completedToday, questions: [] });
+    }
+    const history = await QuizAnswer.find({ patient: pid, at: { $gte: new Date(Date.now() - 30 * DAY) } })
+      .select('memory correct').lean();
+    res.json({ available, completedToday: false, questions: buildQuiz(memories, history) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// The phone sends what was chosen; the server decides right/wrong itself
+router.post('/quiz/answers', requireFaceSession, async (req, res) => {
+  try {
+    const pid = req.devicePatient._id;
+    const dateKey = localDateKey(new Date(), tzOf(req));
+    if (await QuizAnswer.exists({ patient: pid, dateKey })) return res.json({ ok: true, skipped: true }); // once a day
+
+    const given = Array.isArray(req.body?.answers) ? req.body.answers.slice(0, 10) : [];
+    const ids = given.map((a) => a?.memoryId).filter((id) => mongoose.isValidObjectId(id));
+    const memories = await Memory.find({ patient: pid, _id: { $in: ids } }).lean();
+    const byId = new Map(memories.map((m) => [String(m._id), m]));
+
+    const docs = [];
+    for (const a of given) {
+      const m = byId.get(String(a?.memoryId));
+      if (!m || !['name', 'relationship'].includes(a.kind)) continue;
+      docs.push({ patient: pid, memory: m._id, kind: a.kind, correct: isCorrect(m, a.kind, a.chosen), dateKey });
+    }
+    if (docs.length) await QuizAnswer.insertMany(docs);
+    res.json({ ok: true, recorded: docs.length });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
 // ── Unpair ────────────────────────────────────────────────────────────────────
 router.delete('/unpair', requireDevice, async (req, res) => {
   req.devicePatient.deviceTokenHash = undefined;

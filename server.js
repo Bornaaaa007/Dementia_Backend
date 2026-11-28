@@ -21,6 +21,7 @@ import { galleryRouter } from './routes/gallery.js';
 import safetyRoutes from './routes/safety.js';
 import locationRoutes from './routes/location.js'; // live location + away-from-safe-area alerts
 import pushRoutes from './routes/push.js';
+import quizRoutes from './routes/quiz.js'; // daily memory quiz analytics
 
 const app = express();
 const requireAuth = makeRequireAuth(auth);
@@ -44,9 +45,10 @@ app.use('/api/patients/:id/messages',  requireAuth, messageRoutes);
 app.use('/api/patients/:id/jukebox',   requireAuth, jukeboxRouter);   // Week 7
 app.use('/api/patients/:id/gallery',   requireAuth, galleryRouter);   // Week 7
 app.use('/api/patients/:id/schedules', requireAuth, withPatient(), scheduleRoutes); // Week 8
-app.use('/api/patients/:id/safety', requireAuth, safetyRoutes);
-app.use('/api/patients/:id/location', requireAuth, locationRoutes);
-app.use('/api/push',                  requireAuth, pushRoutes);
+app.use('/api/patients/:id/safety',    requireAuth, safetyRoutes);
+app.use('/api/patients/:id/location',  requireAuth, locationRoutes);
+app.use('/api/patients/:id/quiz',      requireAuth, quizRoutes);      // memory quiz progress
+app.use('/api/push',                   requireAuth, pushRoutes);
 app.use('/api/patients',               requireAuth, patientRoutes);
 app.use('/patients',                   requireAuth, patientRoutes);
 app.use('/api/settings',               requireAuth, settingsRoutes);

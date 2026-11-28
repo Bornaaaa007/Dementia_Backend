@@ -22,6 +22,7 @@ test.before(async () => {
   const app = express();
   app.all('/api/auth/*splat', toNodeHandler(auth));
   app.use(express.json({ limit: '3mb' }));
+  app.use('/api/patients/:id/quiz', requireAuth, quizRoutes);
   app.use('/api/patients', requireAuth, patientRoutes);
   app.use('/api/settings', requireAuth, settingsRoutes);
   app.use('/api/patient-device', deviceRoutes);
